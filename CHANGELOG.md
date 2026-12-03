@@ -9,6 +9,18 @@ and this project adheres to [SemVer](https://semver.org/spec/v2.0.0.html).
 
 No unreleased changes.
 
+## [1.0.13] - 2026-12-03
+
+### Added
+
+- Full-screen product photo viewing with zoom and photo-gallery downloads.
+- An "All images" section on the storefront home that includes every product photo.
+
+### Fixed
+
+- Product photos now fit inside their frames without cropping.
+- The featured row on the home screen now scrolls as a properly flattened grid.
+
 ## [1.0.12] - 2026-11-21
 
 ### Added
@@ -141,6 +153,7 @@ No unreleased changes.
   `android/key.properties` locally or through the CI `ANDROID_KEYSTORE_BASE64` secret for a
   publishable build.
 
-[Unreleased]: https://github.com/mededfami127-web/Amusheriff/compare/v1.0.11...HEAD
+[Unreleased]: https://github.com/mededfami127-web/Amusheriff/compare/v1.0.13...HEAD
+[1.0.13]: https://github.com/mededfami127-web/Amusheriff/compare/v1.0.12...v1.0.13
 [1.0.11]: https://github.com/mededfami127-web/Amusheriff/releases/tag/v1.0.11
 [1.0.0]: https://github.com/mededfami127-web/Amusheriff/releases/tag/v1.0.0
