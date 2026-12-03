@@ -1,0 +1,1449 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ee59a8b..835d08b 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,6 +9,32 @@ and this project adheres to [SemVer](https://semver.org/spec/v2.0.0.html).
+ 
+ No unreleased changes.
+ 
++## [1.0.13] - 2026-12-02
++
++### Added
++
++- Downloading a photo now actually saves it: every product photo opens full
++  screen with pinch, drag and double-tap zoom, and a Download button that
++  fetches the owner's **full-size** file and writes it to the device photo
++  gallery (with a "saved" or "photo access needed" message). There is also a
++  download button on each photo of the product page.
++- An "All images" section on the storefront home: every photo of every product,
++  across every category and subcategory, in one grid — never narrowed by the
++  category chips. Tapping a photo opens the same full-screen viewer.
++
++### Fixed
++
++- Product photos are fitted whole inside their 4:3 frame instead of being
++  cropped by `BoxFit.cover`, so the edges of an upload are visible in the app
++  for the first time.
++- The home screen's featured row is a real sliver grid rather than a
++  shrink-wrapped `GridView` nested inside a `SliverToBoxAdapter`; the nested
++  viewport built every card up front and made the page stutter while scrolling.
++
++### Changed
++
++- New dependency `gal` (galaxy save) and `http`, used by the download service.
++
+ ## [1.0.12] - 2026-11-21
+ 
+ ### Added
+@@ -141,6 +167,7 @@ No unreleased changes.
+   `android/key.properties` locally or through the CI `ANDROID_KEYSTORE_BASE64` secret for a
+   publishable build.
+ 
+-[Unreleased]: https://github.com/mededfami127-web/Amusheriff/compare/v1.0.11...HEAD
++[Unreleased]: https://github.com/mededfami127-web/Amusheriff/compare/v1.0.13...HEAD
++[1.0.13]: https://github.com/mededfami127-web/Amusheriff/compare/v1.0.12...v1.0.13
+ [1.0.11]: https://github.com/mededfami127-web/Amusheriff/releases/tag/v1.0.11
+ [1.0.0]: https://github.com/mededfami127-web/Amusheriff/releases/tag/v1.0.0
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index b602b6a..6155217 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -5,6 +5,13 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+ 
++    <!-- Saving a downloaded photo to the gallery (package:gal). Android 10 and
++         later write through MediaStore and need no permission, so this one is
++         capped at API 29 rather than granted on every device. -->
++    <uses-permission
++        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
++        android:maxSdkVersion="29" />
++
+     <application
+         android:label="Amu Sharif Majlis"
+         android:name="${applicationName}"
+diff --git a/ios/Runner/Info.plist b/ios/Runner/Info.plist
+index 18b488e..5363de8 100644
+--- a/ios/Runner/Info.plist
++++ b/ios/Runner/Info.plist
+@@ -8,6 +8,9 @@
+ 		<string>$(DEVELOPMENT_LANGUAGE)</string>
+ 		<key>CFBundleDisplayName</key>
+ 		<string>Amu Sharif Majlis</string>
++		<!-- Saving a downloaded photo to the gallery (package:gal) -->
++		<key>NSPhotoLibraryAddUsageDescription</key>
++		<string>Amu Sharif Majlis saves the photos you download to your photo library.</string>
+ 		<key>CFBundleExecutable</key>
+ 		<string>$(EXECUTABLE_NAME)</string>
+ 		<key>CFBundleIdentifier</key>
+diff --git a/lib/core/l10n/generated/app_localizations.dart b/lib/core/l10n/generated/app_localizations.dart
+index 30385ab..96f30ff 100644
+--- a/lib/core/l10n/generated/app_localizations.dart
++++ b/lib/core/l10n/generated/app_localizations.dart
+@@ -2261,6 +2261,42 @@ abstract class AppLocalizations {
+   /// In en, this message translates to:
+   /// **'Reach the owner directly about this piece.'**
+   String get contactOwnerHint;
++
++  /// No description provided for @actionDownload.
++  ///
++  /// In en, this message translates to:
++  /// **'Download'**
++  String get actionDownload;
++
++  /// No description provided for @a11yViewImage.
++  ///
++  /// In en, this message translates to:
++  /// **'View this photo full screen'**
++  String get a11yViewImage;
++
++  /// No description provided for @sectionAllImages.
++  ///
++  /// In en, this message translates to:
++  /// **'All images'**
++  String get sectionAllImages;
++
++  /// No description provided for @stateImageSaved.
++  ///
++  /// In en, this message translates to:
++  /// **'Image saved to your gallery.'**
++  String get stateImageSaved;
++
++  /// No description provided for @errorImageDownload.
++  ///
++  /// In en, this message translates to:
++  /// **'The image could not be downloaded. Check your connection and try again.'**
++  String get errorImageDownload;
++
++  /// No description provided for @errorGalleryPermission.
++  ///
++  /// In en, this message translates to:
++  /// **'Allow photo access in your device settings to save images.'**
++  String get errorGalleryPermission;
+ }
+ 
+ class _AppLocalizationsDelegate
+diff --git a/lib/core/l10n/generated/app_localizations_am.dart b/lib/core/l10n/generated/app_localizations_am.dart
+index c778ee4..8d5ca79 100644
+--- a/lib/core/l10n/generated/app_localizations_am.dart
++++ b/lib/core/l10n/generated/app_localizations_am.dart
+@@ -1139,4 +1139,24 @@ class AppLocalizationsAm extends AppLocalizations {
+ 
+   @override
+   String get contactOwnerHint => 'ስለዚህ ዕቃ በቀጥታ ባለቤቱን ያግኙ።';
++
++  @override
++  String get actionDownload => 'አውርድ';
++
++  @override
++  String get a11yViewImage => 'ይህን ምስል በሙሉ ማያ ገጽ ይመልከቱ';
++
++  @override
++  String get sectionAllImages => 'ሁሉም ምስሎች';
++
++  @override
++  String get stateImageSaved => 'ምስሉ ወደ ጋለሪዎ ተቀምጧል።';
++
++  @override
++  String get errorImageDownload =>
++      'ምስሉ ሊወርድ አልቻለም። ግንኙነትዎን ያረጋግጡ እና እንደገና ይሞክሩ።';
++
++  @override
++  String get errorGalleryPermission =>
++      'ምስሎችን ለማስቀመጥ በመሣሪያዎ ቅንብሮች ውስጥ የፎቶ መዳረሻ ይፍቀዱ።';
+ }
+diff --git a/lib/core/l10n/generated/app_localizations_ar.dart b/lib/core/l10n/generated/app_localizations_ar.dart
+index 4420360..2866b65 100644
+--- a/lib/core/l10n/generated/app_localizations_ar.dart
++++ b/lib/core/l10n/generated/app_localizations_ar.dart
+@@ -1162,4 +1162,24 @@ class AppLocalizationsAr extends AppLocalizations {
+ 
+   @override
+   String get contactOwnerHint => 'تواصل مع المالك مباشرة بخصوص هذه القطعة.';
++
++  @override
++  String get actionDownload => 'تنزيل';
++
++  @override
++  String get a11yViewImage => 'عرض هذه الصورة بملء الشاشة';
++
++  @override
++  String get sectionAllImages => 'جميع الصور';
++
++  @override
++  String get stateImageSaved => 'تم حفظ الصورة في المعرض.';
++
++  @override
++  String get errorImageDownload =>
++      'تعذّر تنزيل الصورة. تحقّق من اتصالك وحاول مرة أخرى.';
++
++  @override
++  String get errorGalleryPermission =>
++      'اسمح بالوصول إلى الصور في إعدادات جهازك لحفظ الصور.';
+ }
+diff --git a/lib/core/l10n/generated/app_localizations_en.dart b/lib/core/l10n/generated/app_localizations_en.dart
+index 7756ddd..5b80be7 100644
+--- a/lib/core/l10n/generated/app_localizations_en.dart
++++ b/lib/core/l10n/generated/app_localizations_en.dart
+@@ -1162,4 +1162,24 @@ class AppLocalizationsEn extends AppLocalizations {
+ 
+   @override
+   String get contactOwnerHint => 'Reach the owner directly about this piece.';
++
++  @override
++  String get actionDownload => 'Download';
++
++  @override
++  String get a11yViewImage => 'View this photo full screen';
++
++  @override
++  String get sectionAllImages => 'All images';
++
++  @override
++  String get stateImageSaved => 'Image saved to your gallery.';
++
++  @override
++  String get errorImageDownload =>
++      'The image could not be downloaded. Check your connection and try again.';
++
++  @override
++  String get errorGalleryPermission =>
++      'Allow photo access in your device settings to save images.';
+ }
+diff --git a/lib/core/l10n/generated/app_localizations_om.dart b/lib/core/l10n/generated/app_localizations_om.dart
+index 6893a4e..01e1e26 100644
+--- a/lib/core/l10n/generated/app_localizations_om.dart
++++ b/lib/core/l10n/generated/app_localizations_om.dart
+@@ -1175,4 +1175,24 @@ class AppLocalizationsOm extends AppLocalizations {
+   @override
+   String get contactOwnerHint =>
+       'Wanta kana irratti abbaa qabeenyaa kallattiin quunnami.';
++
++  @override
++  String get actionDownload => 'Buusi';
++
++  @override
++  String get a11yViewImage => 'Suuraa kana guutuu screen irratti ilaali';
++
++  @override
++  String get sectionAllImages => 'Suuraawwan hunda';
++
++  @override
++  String get stateImageSaved => 'Suuraan gara galarii keetti kuufame.';
++
++  @override
++  String get errorImageDownload =>
++      'Suuraan bu\'uu hin dandeenye. Quunnamtii kee mirkaneessii ammas yaali.';
++
++  @override
++  String get errorGalleryPermission =>
++      'Suuraawwan kuusuuf qindaa\'ina meeshaa keessan keessatti hayyama suuraa eeyyamaa.';
+ }
+diff --git a/lib/core/l10n/overridable_localizations.dart b/lib/core/l10n/overridable_localizations.dart
+index 2b33931..5c647bf 100644
+--- a/lib/core/l10n/overridable_localizations.dart
++++ b/lib/core/l10n/overridable_localizations.dart
+@@ -1360,4 +1360,25 @@ class OverridableAppLocalizations extends AppLocalizations {
+   @override
+   String get contactOwnerHint =>
+       _text('contactOwnerHint', _base.contactOwnerHint);
++
++  @override
++  String get actionDownload => _text('actionDownload', _base.actionDownload);
++
++  @override
++  String get a11yViewImage => _text('a11yViewImage', _base.a11yViewImage);
++
++  @override
++  String get sectionAllImages =>
++      _text('sectionAllImages', _base.sectionAllImages);
++
++  @override
++  String get stateImageSaved => _text('stateImageSaved', _base.stateImageSaved);
++
++  @override
++  String get errorImageDownload =>
++      _text('errorImageDownload', _base.errorImageDownload);
++
++  @override
++  String get errorGalleryPermission =>
++      _text('errorGalleryPermission', _base.errorGalleryPermission);
+ }
+diff --git a/lib/core/l10n/text_catalog.dart b/lib/core/l10n/text_catalog.dart
+index 294d134..8a6a36e 100644
+--- a/lib/core/l10n/text_catalog.dart
++++ b/lib/core/l10n/text_catalog.dart
+@@ -107,6 +107,16 @@ const List<AppTextEntry> kAppTextEntries = <AppTextEntry>[
+     },
+     placeholders: <String>['title'],
+   ),
++  AppTextEntry(
++    key: 'a11yViewImage',
++    sectionKey: 'groupStorefront',
++    defaults: <String, String>{
++      'en': 'View this photo full screen',
++      'am': 'ይህን ምስል በሙሉ ማያ ገጽ ይመልከቱ',
++      'ar': 'عرض هذه الصورة بملء الشاشة',
++      'om': 'Suuraa kana guutuu screen irratti ilaali',
++    },
++  ),
+   AppTextEntry(
+     key: 'aboutFallback',
+     sectionKey: 'settingsTitle',
+@@ -257,6 +267,16 @@ const List<AppTextEntry> kAppTextEntries = <AppTextEntry>[
+       'om': 'Jijjiirama haqi',
+     },
+   ),
++  AppTextEntry(
++    key: 'actionDownload',
++    sectionKey: 'groupCommon',
++    defaults: <String, String>{
++      'en': 'Download',
++      'am': 'አውርድ',
++      'ar': 'تنزيل',
++      'om': 'Buusi',
++    },
++  ),
+   AppTextEntry(
+     key: 'actionEdit',
+     sectionKey: 'groupCommon',
+@@ -2491,6 +2511,16 @@ const List<AppTextEntry> kAppTextEntries = <AppTextEntry>[
+       'om': 'Ragaan walitti hidhame hin jiru.',
+     },
+   ),
++  AppTextEntry(
++    key: 'errorGalleryPermission',
++    sectionKey: 'groupErrors',
++    defaults: <String, String>{
++      'en': 'Allow photo access in your device settings to save images.',
++      'am': 'ምስሎችን ለማስቀመጥ በመሣሪያዎ ቅንብሮች ውስጥ የፎቶ መዳረሻ ይፍቀዱ።',
++      'ar': 'اسمح بالوصول إلى الصور في إعدادات جهازك لحفظ الصور.',
++      'om': 'Suuraawwan kuusuuf qindaa\'ina meeshaa keessan keessatti hayyama suuraa eeyyamaa.',
++    },
++  ),
+   AppTextEntry(
+     key: 'errorGateLocked',
+     sectionKey: 'groupErrors',
+@@ -2502,6 +2532,16 @@ const List<AppTextEntry> kAppTextEntries = <AppTextEntry>[
+           'Lakkoofsi iccitii jalqabaa dogoggora. Maaloo irra deebi\'ii yaali.',
+     },
+   ),
++  AppTextEntry(
++    key: 'errorImageDownload',
++    sectionKey: 'groupErrors',
++    defaults: <String, String>{
++      'en': 'The image could not be downloaded. Check your connection and try again.',
++      'am': 'ምስሉ ሊወርድ አልቻለም። ግንኙነትዎን ያረጋግጡ እና እንደገና ይሞክሩ።',
++      'ar': 'تعذّر تنزيل الصورة. تحقّق من اتصالك وحاول مرة أخرى.',
++      'om': 'Suuraan bu\'uu hin dandeenye. Quunnamtii kee mirkaneessii ammas yaali.',
++    },
++  ),
+   AppTextEntry(
+     key: 'errorInvalidCredentials',
+     sectionKey: 'groupErrors',
+@@ -3091,6 +3131,16 @@ const List<AppTextEntry> kAppTextEntries = <AppTextEntry>[
+     placeholders: <String>['count'],
+     isPlural: true,
+   ),
++  AppTextEntry(
++    key: 'sectionAllImages',
++    sectionKey: 'groupStorefront',
++    defaults: <String, String>{
++      'en': 'All images',
++      'am': 'ሁሉም ምስሎች',
++      'ar': 'جميع الصور',
++      'om': 'Suuraawwan hunda',
++    },
++  ),
+   AppTextEntry(
+     key: 'sectionAllProducts',
+     sectionKey: 'groupStorefront',
+@@ -3271,6 +3321,16 @@ const List<AppTextEntry> kAppTextEntries = <AppTextEntry>[
+       'om': 'Wanti tokko dogoggore',
+     },
+   ),
++  AppTextEntry(
++    key: 'stateImageSaved',
++    sectionKey: 'groupCommon',
++    defaults: <String, String>{
++      'en': 'Image saved to your gallery.',
++      'am': 'ምስሉ ወደ ጋለሪዎ ተቀምጧል።',
++      'ar': 'تم حفظ الصورة في المعرض.',
++      'om': 'Suuraan gara galarii keetti kuufame.',
++    },
++  ),
+   AppTextEntry(
+     key: 'stateLoading',
+     sectionKey: 'groupCommon',
+diff --git a/lib/core/utils/image_saver.dart b/lib/core/utils/image_saver.dart
+new file mode 100644
+index 0000000..6f27152
+--- /dev/null
++++ b/lib/core/utils/image_saver.dart
+@@ -0,0 +1,114 @@
++import 'dart:async';
++
++import 'package:flutter/foundation.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:gal/gal.dart';
++import 'package:http/http.dart' as http;
++
++/// What happened to a "download this photo" tap.
++enum ImageSaveOutcome {
++  /// The full-size file is in the device's photo gallery.
++  saved,
++
++  /// The customer has not allowed photo access yet.
++  permissionDenied,
++
++  /// This platform (or the file type) cannot be handed to a gallery.
++  unsupported,
++
++  /// The bytes never arrived, or the save failed for another reason.
++  failed,
++}
++
++/// Downloads a photo at its original resolution and puts it in the phone's
++/// gallery.
++///
++/// The old behaviour had no way out of the app at all: the picture existed as
++/// a resized CDN transform inside a widget and nowhere else, so "download"
++/// either did nothing or saved something the customer could never find again.
++/// Two things make this a real download:
++///
++/// * the URL passed in is the **full-size** public URL — never the
++///   `productMediaThumb` transform the grids paint — so the gallery gets the
++///   owner's upload, not a 560 px thumb; and
++/// * the bytes go through `gal`, which writes to the OS photo library
++///   (Pictures / Photos), where the customer can actually see the file.
++class ImageSaver {
++  ImageSaver({http.Client? client}) : _client = client ?? http.Client();
++
++  final http.Client _client;
++
++  static const Duration _timeout = Duration(seconds: 45);
++
++  /// Fetches [url] as-is and saves it to the gallery. Never throws: every
++  /// failure is reported as an [ImageSaveOutcome] so the caller can show one
++  /// friendly line instead of an exception.
++  Future<ImageSaveOutcome> saveToGallery(String url, {String? name}) async {
++    final Uri? uri = Uri.tryParse(url);
++    if (uri == null || !uri.hasScheme) return ImageSaveOutcome.failed;
++
++    final Uint8List bytes;
++    try {
++      final http.Response response = await _client.get(uri).timeout(_timeout);
++      if (response.statusCode < 200 || response.statusCode >= 300) {
++        return ImageSaveOutcome.failed;
++      }
++      if (response.bodyBytes.isEmpty) return ImageSaveOutcome.failed;
++      bytes = response.bodyBytes;
++    } on Object {
++      // Timeout, DNS failure, no connection: all the same to the caller.
++      return ImageSaveOutcome.failed;
++    }
++
++    try {
++      // Ask first, so a denial is reported as a denial rather than as a
++      // generic "the image could not be downloaded".
++      if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
++        return ImageSaveOutcome.permissionDenied;
++      }
++      // No album: the camera roll is where the phone's gallery app shows a
++      // saved picture by default, and it needs no extra permission.
++      await Gal.putImageBytes(bytes, name: _fileName(url, name));
++      return ImageSaveOutcome.saved;
++    } on GalException catch (error) {
++      return switch (error.type) {
++        GalExceptionType.permissionDenied => ImageSaveOutcome.permissionDenied,
++        GalExceptionType.notSupportedFormat => ImageSaveOutcome.unsupported,
++        GalExceptionType.notEnoughSpace => ImageSaveOutcome.failed,
++        GalExceptionType.unexpected => ImageSaveOutcome.failed,
++      };
++    } on Object {
++      // A platform without a gallery plugin (web/desktop) lands here.
++      return ImageSaveOutcome.unsupported;
++    }
++  }
++
++  /// The gallery shows [name] as the photo's title, so it reads as the piece
++  /// the customer saved instead of "IMG_4821". `gal` adds the extension
++  /// itself, so this returns a base name only.
++  static String _fileName(String url, String? name) {
++    final Uri? uri = Uri.tryParse(url);
++    final List<String> segments = uri?.pathSegments ?? const <String>[];
++    final String fromUrl = segments.isEmpty ? '' : segments.last;
++
++    final String candidate = (name == null || name.trim().isEmpty)
++        ? fromUrl
++        : name.trim();
++    final String withoutExtension = candidate.contains('.')
++        ? candidate.substring(0, candidate.lastIndexOf('.'))
++        : candidate;
++    final String cleaned = withoutExtension
++        .replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), ' ')
++        .replaceAll(RegExp(r'\s+'), ' ')
++        .trim();
++
++    if (cleaned.isEmpty) return 'photo';
++    return cleaned.length > 64 ? cleaned.substring(0, 64).trim() : cleaned;
++  }
++}
++
++/// One saver for the whole app: the HTTP client behind it is reused, so a
++/// download does not open a fresh connection pool on every tap.
++final Provider<ImageSaver> imageSaverProvider = Provider<ImageSaver>(
++  (Ref ref) => ImageSaver(),
++);
+diff --git a/lib/features/storefront/presentation/pages/product_detail_page.dart b/lib/features/storefront/presentation/pages/product_detail_page.dart
+index afeb0e4..16e13b9 100644
+--- a/lib/features/storefront/presentation/pages/product_detail_page.dart
++++ b/lib/features/storefront/presentation/pages/product_detail_page.dart
+@@ -30,6 +30,7 @@ import '../../../contacts/presentation/providers/contact_settings_providers.dart
+ import '../../../../core/utils/launcher.dart';
+ import '../widgets/call_button.dart';
+ import '../widgets/favourite_button.dart';
++import '../widgets/photo_viewer.dart';
+ 
+ /// Full product page. Everything is streamed, so an admin price change or a
+ /// newly uploaded photo appears here immediately.
+@@ -297,6 +298,20 @@ class _Gallery extends ConsumerWidget {
+ 
+     final StorageUrls urls = ref.read(storageUrlsProvider);
+ 
++    // Full-size URLs for the viewer and the download button. A video has no
++    // decodable still of its own, so its poster frame is what opens.
++    final List<ViewerPhoto> photos = <ViewerPhoto>[
++      for (final ProductMedia item in media)
++        ViewerPhoto(
++          url: urls.productMedia(
++            item.isVideo && item.hasThumbnail
++                ? item.thumbnailPath!
++                : item.storagePath,
++          ),
++          title: title,
++        ),
++    ];
++
+     return Column(
+       children: <Widget>[
+         for (int i = 0; i < media.length; i++)
+@@ -304,54 +319,81 @@ class _Gallery extends ConsumerWidget {
+             padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+             child: AspectRatio(
+               aspectRatio: 4 / 3,
+-              child: CachedNetworkImage(
+-                // A video has no decodable still of its own; its poster frame
+-                // is what the old gallery showed anyway, so the same source is
+-                // used and the play badge marks it as a clip.
+-                imageUrl: urls.productMedia(
+-                  media[i].isVideo && media[i].hasThumbnail
+-                      ? media[i].thumbnailPath!
+-                      : media[i].storagePath,
+-                ),
+-                memCacheWidth: cacheWidth,
+-                fit: BoxFit.cover,
+-                placeholder: (_, __) =>
+-                    const ShimmerBox(height: 320, radius: 0),
+-                errorWidget: (_, __, ___) => DecoratedBox(
+-                  decoration: BoxDecoration(
+-                    color: dark
+-                        ? BrandColors.plumSurface
+-                        : const Color(0xFFF3ECE1),
+-                  ),
+-                  child: const Center(
+-                    child: Icon(Icons.broken_image_outlined, size: 40),
+-                  ),
++              // The photo is fitted whole inside the 4:3 frame instead of
++              // being cropped by `cover`, so nothing the owner uploaded is
++              // hidden. The sides are a themed mat, not an empty box.
++              child: DecoratedBox(
++                decoration: BoxDecoration(
++                  color: dark
++                      ? BrandColors.plumSurface
++                      : const Color(0xFFF3ECE1),
+                 ),
+-                imageBuilder: (_, ImageProvider provider) => Semantics(
+-                  label: l10n.a11yProductImage(title),
+-                  image: true,
+-                  child: Stack(
+-                    fit: StackFit.expand,
+-                    children: <Widget>[
+-                      Image(image: provider, fit: BoxFit.cover),
+-                      if (media[i].isVideo)
+-                        Center(
+-                          child: Container(
+-                            padding: const EdgeInsets.all(14),
+-                            decoration: BoxDecoration(
+-                              shape: BoxShape.circle,
+-                              color: Colors.black.withValues(alpha: 0.5),
+-                              border: Border.all(color: BrandColors.gold),
+-                            ),
+-                            child: const Icon(
+-                              Icons.play_arrow_rounded,
+-                              size: 30,
+-                              color: BrandColors.ivory,
+-                            ),
++                child: Stack(
++                  fit: StackFit.expand,
++                  children: <Widget>[
++                    GestureDetector(
++                      behavior: HitTestBehavior.opaque,
++                      // One tap opens the photo full screen, where it can be
++                      // pinched, swiped between photos and downloaded.
++                      onTap: () => openPhotoViewer(
++                        context,
++                        photos: photos,
++                        initialIndex: i,
++                      ),
++                      child: CachedNetworkImage(
++                        // The same full-size source the viewer and the
++                        // download use, so the page, the zoomed photo and the
++                        // saved file are one image.
++                        imageUrl: photos[i].url,
++                        memCacheWidth: cacheWidth,
++                        fit: BoxFit.contain,
++                        placeholder: (_, __) =>
++                            const ShimmerBox(height: 320, radius: 0),
++                        errorWidget: (_, __, ___) => const Center(
++                          child: Icon(Icons.broken_image_outlined, size: 40),
++                        ),
++                        imageBuilder: (_, ImageProvider provider) => Semantics(
++                          label: l10n.a11yProductImage(title),
++                          image: true,
++                          child: Stack(
++                            fit: StackFit.expand,
++                            children: <Widget>[
++                              Image(image: provider, fit: BoxFit.contain),
++                              if (media[i].isVideo)
++                                Center(
++                                  child: Container(
++                                    padding: const EdgeInsets.all(14),
++                                    decoration: BoxDecoration(
++                                      shape: BoxShape.circle,
++                                      color: Colors.black.withValues(
++                                        alpha: 0.5,
++                                      ),
++                                      border: Border.all(
++                                        color: BrandColors.gold,
++                                      ),
++                                    ),
++                                    child: const Icon(
++                                      Icons.play_arrow_rounded,
++                                      size: 30,
++                                      color: BrandColors.ivory,
++                                    ),
++                                  ),
++                                ),
++                            ],
+                           ),
+                         ),
+-                    ],
+-                  ),
++                      ),
++                    ),
++                    // Saving the piece is one tap, without leaving the page.
++                    PositionedDirectional(
++                      top: 8,
++                      end: 8,
++                      child: PhotoDownloadButton(
++                        url: photos[i].url,
++                        name: title,
++                      ),
++                    ),
++                  ],
+                 ),
+               ),
+             ),
+diff --git a/lib/features/storefront/presentation/pages/storefront_home_page.dart b/lib/features/storefront/presentation/pages/storefront_home_page.dart
+index 64b214d..cc4ef9a 100644
+--- a/lib/features/storefront/presentation/pages/storefront_home_page.dart
++++ b/lib/features/storefront/presentation/pages/storefront_home_page.dart
+@@ -1,3 +1,4 @@
++import 'package:cached_network_image/cached_network_image.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_animate/flutter_animate.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+@@ -5,6 +6,7 @@ import 'package:go_router/go_router.dart';
+ 
+ import '../../../../core/errors/app_failure.dart';
+ import '../../../../core/l10n/generated/app_localizations.dart';
++import '../../../../core/network/storage_urls.dart';
+ import '../../../../core/router/routes.dart';
+ import '../../../../core/theme/brand_colors.dart';
+ import '../../../../core/theme/gradients.dart';
+@@ -18,6 +20,7 @@ import '../../../../core/widgets/live_editable_text.dart';
+ import '../../../../core/widgets/shimmer_card.dart';
+ import '../../../catalog/domain/entities/category.dart';
+ import '../../../catalog/domain/entities/product.dart';
++import '../../../catalog/domain/entities/product_media.dart';
+ import '../../../catalog/presentation/providers/catalog_providers.dart';
+ import '../../../contacts/domain/contact_launcher.dart';
+ import '../../../contacts/domain/entities/contact_link.dart';
+@@ -27,6 +30,7 @@ import '../../../settings/presentation/providers/site_settings_providers.dart';
+ import '../../../settings/presentation/providers/site_content_providers.dart';
+ import '../providers/storefront_providers.dart';
+ import '../widgets/category_card.dart';
++import '../widgets/photo_viewer.dart';
+ import '../widgets/product_card.dart';
+ 
+ /// Public home. Everything on this page is driven by live Supabase streams, so
+@@ -202,24 +206,20 @@ class _StorefrontHomePageState extends ConsumerState<StorefrontHomePage> {
+                   textKey: 'sectionFeatured',
+                 ),
+               ),
+-              SliverToBoxAdapter(
+-                child: featured.when(
+-                  loading: () => const ShimmerGrid(
+-                    itemCount: 2,
+-                    aspectRatio: 0.56,
+-                    padding: EdgeInsets.symmetric(horizontal: 16),
+-                  ),
+-                  error: (Object error, _) => const SizedBox.shrink(),
+-                  data: (List<Product> items) => GridView.builder(
+-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+-                    shrinkWrap: true,
+-                    physics: const NeverScrollableScrollPhysics(),
+-                    itemCount: items.length,
+-                    gridDelegate: productGridDelegate(context),
+-                    itemBuilder: (_, int index) => ProductCard(
+-                      key: ValueKey<String>(items[index].id),
+-                      product: items[index],
++              // A real sliver grid, not a shrink-wrapped GridView inside a
++              // SliverToBoxAdapter: the old nested viewport built every
++              // featured card up front and then scrolled inside a scroller,
++              // which is what made this part of the page stutter.
++              SliverPadding(
++                padding: const EdgeInsets.symmetric(horizontal: 16),
++                sliver: SliverGrid(
++                  gridDelegate: productGridDelegate(context),
++                  delegate: SliverChildBuilderDelegate(
++                    (_, int index) => ProductCard(
++                      key: ValueKey<String>(featured.value![index].id),
++                      product: featured.value![index],
+                     ),
++                    childCount: featured.value!.length,
+                   ),
+                 ),
+               ),
+@@ -265,6 +265,16 @@ class _StorefrontHomePageState extends ConsumerState<StorefrontHomePage> {
+                   .read(visibleCountProvider('home-products').notifier)
+                   .more(),
+             ),
++            // Every photo in the catalogue, whatever category or subcategory
++            // it is filed under, in one place — always, even while the grid
++            // above is narrowed to one category.
++            ..._allImages(
++              context,
++              l10n,
++              language,
++              title: sectionTitle('allImages', l10n.sectionAllImages),
++              products: all.value ?? const <Product>[],
++            ),
+             // The mixed list is the default; the per-category sections below
+             // are the browsable alternative, each with its own "See all" into
+             // the category page. Filtering hides them, so the screen never
+@@ -341,6 +351,65 @@ class _StorefrontHomePageState extends ConsumerState<StorefrontHomePage> {
+     }
+     return slivers;
+   }
++
++  /// "All images": one grid of every photo of every product, across every
++  /// category and subcategory.
++  ///
++  /// The sections above answer "what is in this category"; this one answers
++  /// "show me everything", so a shopper who never opens the tree still sees
++  /// the whole collection. It is never filtered by the chip row — filtering
++  /// narrows the product grid, not the photo wall — and it stays empty (no
++  /// heading, no gap) until at least one product has a photo.
++  List<Widget> _allImages(
++    BuildContext context,
++    AppLocalizations l10n,
++    String language, {
++    required String title,
++    required List<Product> products,
++  }) {
++    final StorageUrls urls = ref.read(storageUrlsProvider);
++    final List<_WallPhoto> photos = <_WallPhoto>[
++      for (final Product product in products)
++        for (final ProductMedia media in product.images)
++          _WallPhoto(
++            title: product.titleFor(language),
++            // Full size for the viewer/download, a transform for the tile.
++            url: urls.productMedia(media.storagePath),
++            thumbUrl: urls.productMediaThumb(media.storagePath, width: 480),
++          ),
++    ];
++    if (photos.isEmpty) return const <Widget>[];
++
++    final List<ViewerPhoto> viewerPhotos = <ViewerPhoto>[
++      for (final _WallPhoto photo in photos)
++        ViewerPhoto(url: photo.url, title: photo.title),
++    ];
++
++    return <Widget>[
++      SliverToBoxAdapter(
++        child: _SectionHeader(title: title, textKey: 'sectionAllImages'),
++      ),
++      // A lazy SliverGrid over the whole wall: every photo is reachable, but
++      // only the visible tiles are built and fetched.
++      SliverPadding(
++        padding: const EdgeInsets.symmetric(horizontal: 16),
++        sliver: SliverGrid(
++          gridDelegate: photoWallGridDelegate(context),
++          delegate: SliverChildBuilderDelegate(
++            (BuildContext context, int index) => _PhotoWallTile(
++              photo: photos[index],
++              onTap: () => openPhotoViewer(
++                context,
++                photos: viewerPhotos,
++                initialIndex: index,
++              ),
++            ),
++            childCount: photos.length,
++          ),
++        ),
++      ),
++    ];
++  }
+ }
+ 
+ /// The category a chip row is filtering to, or `null` for "All".
+@@ -361,6 +430,80 @@ Category? _childById(List<Category> children, String? id) {
+   return null;
+ }
+ 
++/// Grid metrics for the "All images" wall: square tiles, more of them per row
++/// than the product grid because a photo needs no text block under it.
++SliverGridDelegate photoWallGridDelegate(BuildContext context) {
++  final double width = MediaQuery.sizeOf(context).width;
++  final int columns = width >= 900 ? 5 : (width >= 600 ? 4 : 3);
++  return SliverGridDelegateWithFixedCrossAxisCount(
++    crossAxisCount: columns,
++    mainAxisSpacing: 8,
++    crossAxisSpacing: 8,
++    childAspectRatio: 1,
++  );
++}
++
++/// One photo of the "All images" wall.
++class _WallPhoto {
++  const _WallPhoto({
++    required this.title,
++    required this.url,
++    required this.thumbUrl,
++  });
++
++  final String title;
++  final String url;
++  final String thumbUrl;
++}
++
++class _PhotoWallTile extends StatelessWidget {
++  const _PhotoWallTile({required this.photo, required this.onTap});
++
++  final _WallPhoto photo;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) {
++    final AppLocalizations l10n = AppLocalizations.of(context);
++    final bool dark = Theme.of(context).brightness == Brightness.dark;
++
++    return Semantics(
++      button: true,
++      image: true,
++      label: l10n.a11yProductImage(photo.title),
++      child: ClipRRect(
++        borderRadius: BorderRadius.circular(14),
++        child: Material(
++          color: dark ? BrandColors.plumSurface : const Color(0xFFF3ECE1),
++          child: InkWell(
++            onTap: onTap,
++            child: CachedNetworkImage(
++              imageUrl: photo.thumbUrl,
++              fit: BoxFit.cover,
++              memCacheWidth: 480,
++              fadeInDuration: const Duration(milliseconds: 180),
++              placeholder: (_, __) => DecoratedBox(
++                decoration: BoxDecoration(
++                  color: dark
++                      ? BrandColors.plumSurface
++                      : const Color(0xFFF3ECE1),
++                ),
++              ),
++              errorWidget: (_, __, ___) => Center(
++                child: Icon(
++                  Icons.broken_image_outlined,
++                  size: 26,
++                  color: BrandColors.gold.withValues(alpha: 0.6),
++                ),
++              ),
++            ),
++          ),
++        ),
++      ),
++    );
++  }
++}
++
+ class _Hero extends ConsumerWidget {
+   const _Hero({required this.settings, required this.language});
+ 
+diff --git a/lib/features/storefront/presentation/widgets/photo_viewer.dart b/lib/features/storefront/presentation/widgets/photo_viewer.dart
+new file mode 100644
+index 0000000..f01e4b8
+--- /dev/null
++++ b/lib/features/storefront/presentation/widgets/photo_viewer.dart
+@@ -0,0 +1,396 @@
++import 'package:cached_network_image/cached_network_image.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++import '../../../../core/l10n/generated/app_localizations.dart';
++import '../../../../core/theme/brand_colors.dart';
++import '../../../../core/theme/typography.dart';
++import '../../../../core/utils/image_saver.dart';
++
++/// One photo the viewer can show.
++///
++/// [url] must be the full-size public URL, not a resize transform: the viewer
++/// paints it large and hands the same URL to the downloader.
++@immutable
++class ViewerPhoto {
++  const ViewerPhoto({required this.url, required this.title});
++
++  final String url;
++  final String title;
++}
++
++/// Opens [photos] full screen at [initialIndex], zoomable and downloadable.
++///
++/// Pushed on the root navigator so the viewer covers the app bar and the
++/// bottom navigation of whatever screen the customer tapped from.
++Future<void> openPhotoViewer(
++  BuildContext context, {
++  required List<ViewerPhoto> photos,
++  int initialIndex = 0,
++}) {
++  if (photos.isEmpty) return Future<void>.value();
++  return Navigator.of(context, rootNavigator: true).push(
++    MaterialPageRoute<void>(
++      fullscreenDialog: true,
++      builder: (BuildContext context) =>
++          PhotoViewerPage(photos: photos, initialIndex: initialIndex),
++    ),
++  );
++}
++
++/// A single photo on a black stage, pinch/double-tap zoomable, with a
++/// download button in the top bar and a page counter at the bottom.
++class PhotoViewerPage extends ConsumerStatefulWidget {
++  const PhotoViewerPage({
++    super.key,
++    required this.photos,
++    this.initialIndex = 0,
++  });
++
++  final List<ViewerPhoto> photos;
++  final int initialIndex;
++
++  @override
++  ConsumerState<PhotoViewerPage> createState() => _PhotoViewerPageState();
++}
++
++class _PhotoViewerPageState extends ConsumerState<PhotoViewerPage> {
++  late final PageController _controller;
++  late int _index;
++  bool _saving = false;
++
++  @override
++  void initState() {
++    super.initState();
++    _index = widget.initialIndex.clamp(0, widget.photos.length - 1);
++    _controller = PageController(initialPage: _index);
++  }
++
++  @override
++  void dispose() {
++    _controller.dispose();
++    super.dispose();
++  }
++
++  Future<void> _download() async {
++    if (_saving) return;
++    final AppLocalizations l10n = AppLocalizations.of(context);
++    final ViewerPhoto photo = widget.photos[_index];
++    setState(() => _saving = true);
++    final ImageSaveOutcome outcome = await ref
++        .read(imageSaverProvider)
++        .saveToGallery(photo.url, name: photo.title);
++    if (!mounted) return;
++    setState(() => _saving = false);
++
++    final String message = switch (outcome) {
++      ImageSaveOutcome.saved => l10n.stateImageSaved,
++      ImageSaveOutcome.permissionDenied => l10n.errorGalleryPermission,
++      ImageSaveOutcome.unsupported => l10n.errorMediaUnsupportedImage,
++      ImageSaveOutcome.failed => l10n.errorImageDownload,
++    };
++    ScaffoldMessenger.of(context)
++      ..hideCurrentSnackBar()
++      ..showSnackBar(SnackBar(content: Text(message)));
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final AppLocalizations l10n = AppLocalizations.of(context);
++
++    return Scaffold(
++      backgroundColor: Colors.black,
++      body: Stack(
++        children: <Widget>[
++          PageView.builder(
++            controller: _controller,
++            itemCount: widget.photos.length,
++            onPageChanged: (int index) => setState(() => _index = index),
++            itemBuilder: (BuildContext context, int index) => _ZoomablePhoto(
++              url: widget.photos[index].url,
++              semanticLabel: l10n.a11yProductImage(widget.photos[index].title),
++            ),
++          ),
++          // A scrim keeps the white controls readable over a bright photo.
++          const PositionedDirectional(
++            top: 0,
++            start: 0,
++            end: 0,
++            child: IgnorePointer(
++              child: DecoratedBox(
++                decoration: BoxDecoration(
++                  gradient: LinearGradient(
++                    begin: Alignment.topCenter,
++                    end: Alignment.bottomCenter,
++                    colors: <Color>[Color(0x99000000), Color(0x00000000)],
++                  ),
++                ),
++                child: SizedBox(height: 96),
++              ),
++            ),
++          ),
++          PositionedDirectional(
++            top: 0,
++            start: 0,
++            end: 0,
++            child: SafeArea(
++              bottom: false,
++              child: Row(
++                children: <Widget>[
++                  IconButton(
++                    onPressed: () => Navigator.of(context).maybePop(),
++                    tooltip: l10n.actionClose,
++                    icon: const Icon(
++                      Icons.close_rounded,
++                      color: BrandColors.ivory,
++                    ),
++                  ),
++                  Expanded(
++                    child: Text(
++                      widget.photos[_index].title,
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                      style: BrandTypography.bodySmall.copyWith(
++                        color: BrandColors.ivory,
++                      ),
++                    ),
++                  ),
++                  if (_saving)
++                    const Padding(
++                      padding: EdgeInsets.symmetric(horizontal: 14),
++                      child: SizedBox(
++                        width: 20,
++                        height: 20,
++                        child: CircularProgressIndicator(
++                          strokeWidth: 2,
++                          color: BrandColors.gold,
++                        ),
++                      ),
++                    )
++                  else
++                    IconButton(
++                      onPressed: _download,
++                      tooltip: l10n.actionDownload,
++                      icon: const Icon(
++                        Icons.download_rounded,
++                        color: BrandColors.ivory,
++                      ),
++                    ),
++                ],
++              ),
++            ),
++          ),
++          if (widget.photos.length > 1)
++            PositionedDirectional(
++              bottom: 0,
++              start: 0,
++              end: 0,
++              child: SafeArea(
++                top: false,
++                child: Padding(
++                  padding: const EdgeInsets.only(bottom: 12),
++                  child: Center(
++                    child: Container(
++                      padding: const EdgeInsets.symmetric(
++                        horizontal: 12,
++                        vertical: 5,
++                      ),
++                      decoration: BoxDecoration(
++                        color: Colors.black.withValues(alpha: 0.55),
++                        borderRadius: BorderRadius.circular(999),
++                        border: Border.all(
++                          color: BrandColors.gold.withValues(alpha: 0.5),
++                        ),
++                      ),
++                      child: Text(
++                        '${_index + 1} / ${widget.photos.length}',
++                        style: BrandTypography.labelSmall.copyWith(
++                          color: BrandColors.ivory,
++                        ),
++                      ),
++                    ),
++                  ),
++                ),
++              ),
++            ),
++        ],
++      ),
++    );
++  }
++}
++
++/// The photo itself: pinch, drag and double-tap to zoom.
++///
++/// The previous product page painted a 4:3 crop with `BoxFit.cover`, so the
++/// edges of the owner's photo were never visible anywhere in the app. Here the
++/// whole image is fitted inside the screen and can be zoomed to 1:1 and beyond.
++class _ZoomablePhoto extends StatefulWidget {
++  const _ZoomablePhoto({required this.url, required this.semanticLabel});
++
++  final String url;
++  final String semanticLabel;
++
++  @override
++  State<_ZoomablePhoto> createState() => _ZoomablePhotoState();
++}
++
++class _ZoomablePhotoState extends State<_ZoomablePhoto> {
++  final TransformationController _transform = TransformationController();
++  Offset _doubleTapPosition = Offset.zero;
++
++  static const double _maxScale = 5;
++  static const double _doubleTapScale = 2.5;
++
++  @override
++  void dispose() {
++    _transform.dispose();
++    super.dispose();
++  }
++
++  void _toggleZoom() {
++    final bool zoomed = _transform.value != Matrix4.identity();
++    if (zoomed) {
++      _transform.value = Matrix4.identity();
++      return;
++    }
++    const double scale = _doubleTapScale;
++    // Keep the tapped point under the finger while zooming in.
++    final double x = -_doubleTapPosition.dx * (scale - 1);
++    final double y = -_doubleTapPosition.dy * (scale - 1);
++    _transform.value = Matrix4.identity()
++      ..translateByDouble(x, y, 0, 1)
++      ..scaleByDouble(scale, scale, 1, 1);
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return GestureDetector(
++      onDoubleTapDown: (TapDownDetails details) =>
++          _doubleTapPosition = details.localPosition,
++      onDoubleTap: _toggleZoom,
++      child: InteractiveViewer(
++        transformationController: _transform,
++        minScale: 1,
++        maxScale: _maxScale,
++        child: SizedBox.expand(
++          child: CachedNetworkImage(
++            // The full-size URL: zooming into a resized transform would only
++            // magnify its pixels.
++            imageUrl: widget.url,
++            fit: BoxFit.contain,
++            fadeInDuration: const Duration(milliseconds: 180),
++            placeholder: (_, __) => const Center(
++              child: SizedBox(
++                width: 28,
++                height: 28,
++                child: CircularProgressIndicator(
++                  strokeWidth: 2,
++                  color: BrandColors.gold,
++                ),
++              ),
++            ),
++            errorWidget: (_, __, ___) => Center(
++              child: Column(
++                mainAxisSize: MainAxisSize.min,
++                children: <Widget>[
++                  const Icon(
++                    Icons.broken_image_outlined,
++                    size: 44,
++                    color: BrandColors.gold,
++                  ),
++                  const SizedBox(height: 10),
++                  Text(
++                    AppLocalizations.of(context).errorMedia,
++                    style: BrandTypography.bodySmall.copyWith(
++                      color: BrandColors.ivory,
++                    ),
++                  ),
++                ],
++              ),
++            ),
++            imageBuilder: (_, ImageProvider provider) => Semantics(
++              image: true,
++              label: widget.semanticLabel,
++              child: Image(image: provider, fit: BoxFit.contain),
++            ),
++          ),
++        ),
++      ),
++    );
++  }
++}
++
++/// A round "download this photo" button for photo overlays.
++///
++/// Sits on a product's photo so a customer can save the piece without
++/// opening the full-screen viewer first.
++class PhotoDownloadButton extends ConsumerStatefulWidget {
++  const PhotoDownloadButton({super.key, required this.url, required this.name});
++
++  /// Full-size public URL — the same one the viewer downloads.
++  final String url;
++  final String name;
++
++  @override
++  ConsumerState<PhotoDownloadButton> createState() =>
++      _PhotoDownloadButtonState();
++}
++
++class _PhotoDownloadButtonState extends ConsumerState<PhotoDownloadButton> {
++  bool _saving = false;
++
++  Future<void> _download() async {
++    if (_saving) return;
++    final AppLocalizations l10n = AppLocalizations.of(context);
++    setState(() => _saving = true);
++    final ImageSaveOutcome outcome = await ref
++        .read(imageSaverProvider)
++        .saveToGallery(widget.url, name: widget.name);
++    if (!mounted) return;
++    setState(() => _saving = false);
++
++    final String message = switch (outcome) {
++      ImageSaveOutcome.saved => l10n.stateImageSaved,
++      ImageSaveOutcome.permissionDenied => l10n.errorGalleryPermission,
++      ImageSaveOutcome.unsupported => l10n.errorMediaUnsupportedImage,
++      ImageSaveOutcome.failed => l10n.errorImageDownload,
++    };
++    ScaffoldMessenger.of(context)
++      ..hideCurrentSnackBar()
++      ..showSnackBar(SnackBar(content: Text(message)));
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final AppLocalizations l10n = AppLocalizations.of(context);
++
++    return Material(
++      color: Colors.black.withValues(alpha: 0.5),
++      shape: const CircleBorder(),
++      clipBehavior: Clip.antiAlias,
++      child: InkWell(
++        onTap: _saving ? null : _download,
++        child: Tooltip(
++          message: l10n.actionDownload,
++          child: Padding(
++            padding: const EdgeInsets.all(7),
++            child: _saving
++                ? const SizedBox(
++                    width: 18,
++                    height: 18,
++                    child: CircularProgressIndicator(
++                      strokeWidth: 2,
++                      color: BrandColors.gold,
++                    ),
++                  )
++                : const Icon(
++                    Icons.download_rounded,
++                    size: 18,
++                    color: BrandColors.ivory,
++                  ),
++          ),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/l10n/app_am.arb b/lib/l10n/app_am.arb
+index f3b08e7..08c82b2 100644
+--- a/lib/l10n/app_am.arb
++++ b/lib/l10n/app_am.arb
+@@ -305,7 +305,6 @@
+   "validateUrl": "በ https:// የሚጀምር ትክክለኛ አገናኝ ያስገቡ",
+   "validateVideoTooLong": "ቪዲዮዎች 60 ሰከንድ ወይም ከዚያ በታች መሆን አለባቸው",
+   "validateVideoUnreadable": "ያ ቪዲዮ ሊነበብ አልቻለም",
+-
+   "actionFavourite": "ወደ ተወዳጆች አስቀምጥ",
+   "actionUnfavourite": "ከተወዳጆች አስወግድ",
+   "adminLiveEdit": "ቀጥታ አርትዖት",
+@@ -360,5 +359,11 @@
+   "adminTiktokHandle": "የቲክቶክ መጠሪያ",
+   "adminYoutubeHandle": "የዩቲዩብ መጠሪያ ወይም URL",
+   "adminWebsiteUrl": "የድረ-ገጽ URL",
+-  "contactOwnerHint": "ስለዚህ ዕቃ በቀጥታ ባለቤቱን ያግኙ።"
++  "contactOwnerHint": "ስለዚህ ዕቃ በቀጥታ ባለቤቱን ያግኙ።",
++  "actionDownload": "አውርድ",
++  "a11yViewImage": "ይህን ምስል በሙሉ ማያ ገጽ ይመልከቱ",
++  "sectionAllImages": "ሁሉም ምስሎች",
++  "stateImageSaved": "ምስሉ ወደ ጋለሪዎ ተቀምጧል።",
++  "errorImageDownload": "ምስሉ ሊወርድ አልቻለም። ግንኙነትዎን ያረጋግጡ እና እንደገና ይሞክሩ።",
++  "errorGalleryPermission": "ምስሎችን ለማስቀመጥ በመሣሪያዎ ቅንብሮች ውስጥ የፎቶ መዳረሻ ይፍቀዱ።"
+ }
+diff --git a/lib/l10n/app_ar.arb b/lib/l10n/app_ar.arb
+index 7af6143..9f65b4b 100644
+--- a/lib/l10n/app_ar.arb
++++ b/lib/l10n/app_ar.arb
+@@ -305,7 +305,6 @@
+   "validateUrl": "أدخل رابطًا صالحًا يبدأ بـ https://",
+   "validateVideoTooLong": "يجب ألا تتجاوز مدة الفيديو 60 ثانية",
+   "validateVideoUnreadable": "تعذّر قراءة ذلك الفيديو",
+-
+   "actionFavourite": "أضف إلى المفضلة",
+   "actionUnfavourite": "أزل من المفضلة",
+   "adminLiveEdit": "التحرير المباشر",
+@@ -360,5 +359,11 @@
+   "adminTiktokHandle": "معرّف تيك توك",
+   "adminYoutubeHandle": "معرّف يوتيوب أو الرابط",
+   "adminWebsiteUrl": "رابط الموقع",
+-  "contactOwnerHint": "تواصل مع المالك مباشرة بخصوص هذه القطعة."
++  "contactOwnerHint": "تواصل مع المالك مباشرة بخصوص هذه القطعة.",
++  "actionDownload": "تنزيل",
++  "a11yViewImage": "عرض هذه الصورة بملء الشاشة",
++  "sectionAllImages": "جميع الصور",
++  "stateImageSaved": "تم حفظ الصورة في المعرض.",
++  "errorImageDownload": "تعذّر تنزيل الصورة. تحقّق من اتصالك وحاول مرة أخرى.",
++  "errorGalleryPermission": "اسمح بالوصول إلى الصور في إعدادات جهازك لحفظ الصور."
+ }
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index b59772f..de39272 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -452,5 +452,11 @@
+   "adminTiktokHandle": "TikTok handle",
+   "adminYoutubeHandle": "YouTube handle or URL",
+   "adminWebsiteUrl": "Website URL",
+-  "contactOwnerHint": "Reach the owner directly about this piece."
++  "contactOwnerHint": "Reach the owner directly about this piece.",
++  "actionDownload": "Download",
++  "a11yViewImage": "View this photo full screen",
++  "sectionAllImages": "All images",
++  "stateImageSaved": "Image saved to your gallery.",
++  "errorImageDownload": "The image could not be downloaded. Check your connection and try again.",
++  "errorGalleryPermission": "Allow photo access in your device settings to save images."
+ }
+diff --git a/lib/l10n/app_om.arb b/lib/l10n/app_om.arb
+index d52e978..5522479 100644
+--- a/lib/l10n/app_om.arb
++++ b/lib/l10n/app_om.arb
+@@ -307,7 +307,6 @@
+   "validateUrl": "Geessituu https:// tiin jalqabu galchi",
+   "validateVideoTooLong": "Viidiyoon sekondii 60 gadi ta'uu qaba",
+   "validateVideoUnreadable": "Viidiyoon sun dubbifamuu hin dandeenye",
+-
+   "actionFavourite": "Filannoo keetti galchi",
+   "actionUnfavourite": "Filannoo keessaa haqi",
+   "adminLiveEdit": "Gulaala kallattii",
+@@ -360,5 +359,11 @@
+   "adminTiktokHandle": "Maqaa TikTok",
+   "adminYoutubeHandle": "Maqaa YouTube yookaan URL",
+   "adminWebsiteUrl": "URL weebsaayitii",
+-  "contactOwnerHint": "Wanta kana irratti abbaa qabeenyaa kallattiin quunnami."
++  "contactOwnerHint": "Wanta kana irratti abbaa qabeenyaa kallattiin quunnami.",
++  "actionDownload": "Buusi",
++  "a11yViewImage": "Suuraa kana guutuu screen irratti ilaali",
++  "sectionAllImages": "Suuraawwan hunda",
++  "stateImageSaved": "Suuraan gara galarii keetti kuufame.",
++  "errorImageDownload": "Suuraan bu'uu hin dandeenye. Quunnamtii kee mirkaneessii ammas yaali.",
++  "errorGalleryPermission": "Suuraawwan kuusuuf qindaa'ina meeshaa keessan keessatti hayyama suuraa eeyyamaa."
+ }
+diff --git a/pubspec.lock b/pubspec.lock
+index 80e4e9d..d637469 100644
+--- a/pubspec.lock
++++ b/pubspec.lock
+@@ -599,6 +599,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "2.7.1"
++  gal:
++    dependency: "direct main"
++    description:
++      name: gal
++      sha256: "5bd6542d6a387b76b50a803ad87573f3f505baea7c7153054f6d8fac7fc46d98"
++      url: "https://pub.dev"
++    source: hosted
++    version: "3.0.1"
+   glob:
+     dependency: transitive
+     description:
+@@ -648,7 +656,7 @@ packages:
+     source: hosted
+     version: "0.15.7"
+   http:
+-    dependency: transitive
++    dependency: "direct main"
+     description:
+       name: http
+       sha256: "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412"
+@@ -1453,10 +1461,10 @@ packages:
+     dependency: transitive
+     description:
+       name: test_api
+-      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
++      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
+       url: "https://pub.dev"
+     source: hosted
+-    version: "0.7.14"
++    version: "0.7.12"
+   typed_data:
+     dependency: transitive
+     description:
+diff --git a/pubspec.yaml b/pubspec.yaml
+index b69776e..c744887 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -1,7 +1,7 @@
+ name: amu_sharif_majlis
+ description: "Amu Sharif Arabiyan Majlis (ASM) — luxury Arabic majlis & sofa catalogue with an owner admin gateway."
+ publish_to: "none"
+-version: 1.0.12+15
++version: 1.0.13+16
+ 
+ environment:
+   # Language version is derived from this constraint. Generator output
+@@ -54,6 +54,8 @@ dependencies:
+   # and 10.x also stops applying its own Kotlin Gradle plugin — without that,
+   # `:sentry_flutter:compileReleaseKotlin` fails and no Android APK can build.
+   sentry_flutter: ^10.1.0
++  gal: ^3.0.1
++  http: ^1.6.0
+ 
+ dev_dependencies:
+   flutter_test:
