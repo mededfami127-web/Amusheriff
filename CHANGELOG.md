@@ -9,6 +9,28 @@ and this project adheres to [SemVer](https://semver.org/spec/v2.0.0.html).
 
 No unreleased changes.
 
+## [1.0.14] - 2026-12-04
+
+### Added
+
+- A real video player on the product page: an uploaded clip now plays inline
+  with play/pause, a scrubber, mute and fullscreen, instead of showing only its
+  poster frame.
+- On tablet and desktop widths the home catalogue shows the category tree in a
+  pane beside the products.
+
+### Changed
+
+- The home screen lists the whole catalogue in one combined section: the first
+  four pieces sit in a single row of four, and every remaining piece flows
+  vertically underneath. The separate "Featured" grid and the per-category
+  repeats below it are gone, so no product is listed twice.
+
+### Fixed
+
+- Videos the owner uploaded to a product could never be watched; the gallery
+  rendered the poster and a play badge with nothing behind it.
+
 ## [1.0.13] - 2026-12-03
 
 ### Added

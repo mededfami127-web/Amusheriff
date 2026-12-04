@@ -90,9 +90,6 @@ class _StorefrontHomePageState extends ConsumerState<StorefrontHomePage> {
     final AsyncValue<List<Category>> rootsAsync = ref.watch(
       rootCategoriesProvider,
     );
-    final AsyncValue<List<Product>> featured = ref.watch(
-      storefrontProductsProvider(featured: true),
-    );
     final AsyncValue<List<Product>> all = ref.watch(
       storefrontProductsProvider(),
     );
@@ -195,35 +192,6 @@ class _StorefrontHomePageState extends ConsumerState<StorefrontHomePage> {
                   .read(visibleCountProvider('home-categories').notifier)
                   .more(),
             ),
-            if (featured.value?.isNotEmpty ?? false) ...<Widget>[
-              SliverToBoxAdapter(
-                child: _SectionHeader(
-                  title: sectionTitle('featured', l10n.sectionFeatured),
-                  textKey: 'sectionFeatured',
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: featured.when(
-                  loading: () => const ShimmerGrid(
-                    itemCount: 2,
-                    aspectRatio: 0.56,
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  error: (Object error, _) => const SizedBox.shrink(),
-                  data: (List<Product> items) => GridView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: items.length,
-                    gridDelegate: productGridDelegate(context),
-                    itemBuilder: (_, int index) => ProductCard(
-                      key: ValueKey<String>(items[index].id),
-                      product: items[index],
-                    ),
-                  ),
-                ),
-              ),
-            ],
             SliverToBoxAdapter(
               child: selected == null
                   ? _SectionHeader(
@@ -257,89 +225,30 @@ class _StorefrontHomePageState extends ConsumerState<StorefrontHomePage> {
                   onSelect: _selectChild,
                 ),
               ),
-            _ProductGrid(
+            // One combined products section: the lead four pieces in a single
+            // row, everything else flowing vertically underneath, and — on a
+            // screen wide enough for two panes — the category tree sitting
+            // beside the products instead of above them.
+            _AllProductsSection(
               asyncProducts: gridProducts,
               limit: productLimit,
               categoryLabels: categoryLabels,
+              roots: roots,
+              subcategories: subcategories,
+              selected: selected,
+              selectedChild: selectedChild,
+              language: language,
+              onSelectRoot: _selectRoot,
               onMore: () => ref
                   .read(visibleCountProvider('home-products').notifier)
                   .more(),
             ),
-            // The mixed list is the default; the per-category sections below
-            // are the browsable alternative, each with its own "See all" into
-            // the category page. Filtering hides them, so the screen never
-            // shows the same product twice.
-            if (selected == null)
-              ..._groupedSections(
-                gridContext: context,
-                language: language,
-                roots: roots,
-                categoryList: categoryList,
-                products: all.value ?? const <Product>[],
-              ),
             const SliverToBoxAdapter(child: _FooterContact()),
             const SliverToBoxAdapter(child: SizedBox(height: 28)),
           ],
         ),
       ),
     );
-  }
-
-  /// One section per **root** category that has products: its name, its
-  /// children's names as small chips, its rail, and a "See all" into its page.
-  /// Rendered only while the grid shows the mixed "All" list, so nothing is
-  /// ever listed twice on screen. A subcategory never gets a section of its
-  /// own — its products appear in the mother's rail, where they belong.
-  List<Widget> _groupedSections({
-    required BuildContext gridContext,
-    required String language,
-    required List<Category> roots,
-    required List<Category> categoryList,
-    required List<Product> products,
-  }) {
-    if (products.isEmpty) return const <Widget>[];
-
-    final List<Widget> slivers = <Widget>[];
-    for (final Category root in roots) {
-      final List<Category> children = categoryList
-          .where((Category c) => c.parentId == root.id)
-          .toList(growable: false);
-      final Set<String> ids = <String>{
-        root.id,
-        for (final Category child in children) child.id,
-      };
-      final List<Product> items = products
-          .where((Product p) => ids.contains(p.categoryId))
-          .take(6)
-          .toList(growable: false);
-      if (items.isEmpty) continue;
-      slivers.add(
-        SliverToBoxAdapter(
-          child: _GroupedSectionHeader(
-            title: root.nameFor(language),
-            subcategories: children,
-            language: language,
-            onSeeAll: () => context.push(Routes.category(root.slug)),
-          ),
-        ),
-      );
-      slivers.add(
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverGrid(
-            gridDelegate: productGridDelegate(gridContext),
-            delegate: SliverChildBuilderDelegate(
-              (_, int index) => ProductCard(
-                key: ValueKey<String>(items[index].id),
-                product: items[index],
-              ),
-              childCount: items.length,
-            ),
-          ),
-        ),
-      );
-    }
-    return slivers;
   }
 }
 
@@ -818,101 +727,6 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-/// Category heading of a grouped section, with its "See all" into the page
-/// that shows the whole category.
-class _GroupedSectionHeader extends StatelessWidget {
-  const _GroupedSectionHeader({
-    required this.title,
-    required this.onSeeAll,
-    this.subcategories = const <Category>[],
-    this.language = 'en',
-  });
-
-  final String title;
-  final VoidCallback onSeeAll;
-
-  /// The root's children. Their names sit under the heading, small and
-  /// text-only, so the home screen shows the tree without extra cards.
-  final List<Category> subcategories;
-  final String language;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 26, 8, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style:
-                      BrandTypography.displayForLocale(
-                        Localizations.localeOf(context),
-                        base: BrandTypography.displaySmall,
-                      ).copyWith(
-                        color: dark
-                            ? BrandColors.goldLight
-                            : BrandColors.charcoal,
-                      ),
-                ),
-              ),
-              TextButton(onPressed: onSeeAll, child: Text(l10n.actionSeeAll)),
-            ],
-          ),
-          if (subcategories.isNotEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8, bottom: 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final Category child in subcategories)
-                    _SubcategoryLabel(text: child.nameFor(language)),
-                ],
-              ),
-            ),
-          const SizedBox(width: 64, child: GoldDivider()),
-        ],
-      ),
-    );
-  }
-}
-
-/// A tiny, non-interactive name under a section heading.
-class _SubcategoryLabel extends StatelessWidget {
-  const _SubcategoryLabel({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: BrandColors.goldHairline),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: BrandTypography.labelSmall.copyWith(
-          color: dark ? BrandColors.goldLight : BrandColors.gold,
-        ),
-      ),
-    );
-  }
-}
-
 /// "Browse by category" as a vertical grid that scrolls with the page.
 ///
 /// Two columns on a phone, three on a tablet; a "Load more" row replaces the
@@ -1006,91 +820,283 @@ class _CategorySliverGrid extends ConsumerWidget {
   }
 }
 
-class _ProductGrid extends StatelessWidget {
-  const _ProductGrid({
+/// The combined catalogue section: lead row of four, then the rest vertically.
+///
+/// This replaces the old split of a "Featured" grid plus one section per
+/// category, which listed the same pieces two or three times down one page.
+/// Everything published now appears once, in one section:
+///
+/// * the first four pieces sit side by side in a single horizontal row (a
+///   sideways swipe only when four cards genuinely cannot fit);
+/// * every remaining piece flows down the page in the usual two-column grid;
+/// * on a tablet or desktop-width window the category tree sits beside the
+///   products as a second pane, instead of taking a full-width block above.
+class _AllProductsSection extends StatelessWidget {
+  const _AllProductsSection({
     required this.asyncProducts,
     required this.limit,
+    required this.categoryLabels,
+    required this.roots,
+    required this.subcategories,
+    required this.selected,
+    required this.selectedChild,
+    required this.language,
+    required this.onSelectRoot,
     required this.onMore,
-    this.categoryLabels,
   });
 
   final AsyncValue<List<Product>> asyncProducts;
   final int limit;
+  final Map<String, String> categoryLabels;
+  final List<Category> roots;
+  final List<Category> subcategories;
+  final Category? selected;
+  final Category? selectedChild;
+  final String language;
+  final ValueChanged<String?> onSelectRoot;
   final VoidCallback onMore;
-
-  /// categoryId → category name in the current language, printed on each card
-  /// while the grid shows the mixed "All" list.
-  final Map<String, String>? categoryLabels;
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-
-    return switch (asyncProducts) {
-      AsyncLoading() => const SliverToBoxAdapter(child: ShimmerGrid()),
-      AsyncError(:final Object error) => SliverToBoxAdapter(
-        child: ErrorStateView(
-          failure: error is AppFailure ? error : UnknownFailure(cause: error),
-          compact: true,
-        ),
-      ),
-      AsyncValue<List<Product>>(:final List<Product>? value) => _gridSliver(
-        context,
-        l10n,
-        value ?? const <Product>[],
-      ),
-    };
-  }
-
-  /// Grid of the first page, or the branded empty state.
-  Widget _gridSliver(
-    BuildContext context,
-    AppLocalizations l10n,
-    List<Product> items,
-  ) {
-    if (items.isEmpty) {
-      return SliverToBoxAdapter(
-        child: EmptyState(
-          title: l10n.stateEmptyTitle,
-          message: l10n.stateEmptyMessage,
-        ),
-      );
-    }
-    final List<Product> page = items.take(limit).toList(growable: false);
-    final bool hasMore = items.length > page.length;
-
-    return SliverMainAxisGroup(
-      slivers: <Widget>[
-        SliverPadding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 0),
-          sliver: SliverGrid(
-            gridDelegate: productGridDelegate(context),
-            delegate: SliverChildBuilderDelegate(
-              (_, int index) => RepaintBoundary(
-                child: ProductCard(
-                  key: ValueKey<String>(page[index].id),
-                  product: page[index],
-                  categoryLabel: categoryLabels?[page[index].categoryId],
-                ),
-              ),
-              childCount: page.length,
-            ),
+    return SliverToBoxAdapter(
+      child: switch (asyncProducts) {
+        AsyncLoading() => const ShimmerGrid(),
+        AsyncError(:final Object error) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ErrorStateView(
+            failure: error is AppFailure ? error : UnknownFailure(cause: error),
+            compact: true,
           ),
         ),
+        AsyncValue<List<Product>>(:final List<Product>? value) => _content(
+          context,
+          value ?? const <Product>[],
+        ),
+      },
+    );
+  }
+
+  Widget _content(BuildContext context, List<Product> items) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    if (items.isEmpty) {
+      return EmptyState(
+        title: l10n.stateEmptyTitle,
+        message: l10n.stateEmptyMessage,
+      );
+    }
+
+    final List<Product> page = items.take(limit).toList(growable: false);
+    final bool hasMore = items.length > page.length;
+    // Four in one row; the tail keeps the familiar vertical grid.
+    final List<Product> lead = page.take(4).toList(growable: false);
+    final List<Product> rest = page.skip(4).toList(growable: false);
+
+    final Widget products = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _LeadRow(products: lead, categoryLabels: categoryLabels),
+        if (rest.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 18),
+          GridView.builder(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: rest.length,
+            gridDelegate: productGridDelegate(context),
+            itemBuilder: (_, int index) => RepaintBoundary(
+              child: ProductCard(
+                key: ValueKey<String>(rest[index].id),
+                product: rest[index],
+                categoryLabel: categoryLabels[rest[index].categoryId],
+              ),
+            ),
+          ),
+        ],
         if (hasMore)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 16, 0),
-              child: Center(
-                child: OutlinedButton.icon(
-                  onPressed: onMore,
-                  icon: const Icon(Icons.expand_more_rounded, size: 18),
-                  label: Text(l10n.actionLoadMore),
-                ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(0, 18, 0, 0),
+            child: Center(
+              child: OutlinedButton.icon(
+                onPressed: onMore,
+                icon: const Icon(Icons.expand_more_rounded, size: 18),
+                label: Text(l10n.actionLoadMore),
               ),
             ),
           ),
       ],
+    );
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 0),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // A phone keeps one column: a 100dp sidebar beside 4-across cards
+          // would squeeze both. From tablet width up, the tree is a pane.
+          if (constraints.maxWidth < 700) return products;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: products),
+              const SizedBox(width: 20),
+              SizedBox(
+                width: 220,
+                child: _CategoryMenu(
+                  roots: roots,
+                  subcategories: subcategories,
+                  selected: selected,
+                  selectedChild: selectedChild,
+                  language: language,
+                  onSelectRoot: onSelectRoot,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The first four products, in one horizontal row beside each other.
+///
+/// Each card keeps the grid's own aspect ratio (which already grows with the
+/// accessibility text scale), so the row is exactly one card tall and the
+/// photo absorbs any difference instead of the text overflowing.
+class _LeadRow extends StatelessWidget {
+  const _LeadRow({required this.products, required this.categoryLabels});
+
+  final List<Product> products;
+  final Map<String, String> categoryLabels;
+
+  @override
+  Widget build(BuildContext context) {
+    if (products.isEmpty) return const SizedBox.shrink();
+
+    final double viewport = MediaQuery.sizeOf(context).width;
+    // Four across on a wide window; on a phone each card stays readable and
+    // the row scrolls sideways instead of shrinking to a thumbnail.
+    final double cardWidth = ((viewport - 72) / 4).clamp(140.0, 210.0);
+    final double scale = MediaQuery.textScalerOf(context).scale(1);
+    final double extra = (scale - 1).clamp(0.0, 1.0) * 0.55;
+    final double height = cardWidth * (1 + extra) / 0.56;
+
+    return SizedBox(
+      height: height,
+      child: ListView.separated(
+        key: const ValueKey<String>('home-lead-row'),
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        physics: const BouncingScrollPhysics(),
+        itemCount: products.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, int index) => SizedBox(
+          width: cardWidth,
+          child: ProductCard(
+            key: ValueKey<String>('lead-${products[index].id}'),
+            product: products[index],
+            categoryLabel: categoryLabels[products[index].categoryId],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The category tree beside the products on a wide screen.
+///
+/// Roots are named once, and the children of the selected root sit indented
+/// under it, so the tree the shopper is browsing stays in view while the grid
+/// scrolls. Tapping a name filters exactly like the chip row does.
+class _CategoryMenu extends StatelessWidget {
+  const _CategoryMenu({
+    required this.roots,
+    required this.subcategories,
+    required this.selected,
+    required this.selectedChild,
+    required this.language,
+    required this.onSelectRoot,
+  });
+
+  final List<Category> roots;
+  final List<Category> subcategories;
+  final Category? selected;
+  final Category? selectedChild;
+  final String language;
+  final ValueChanged<String?> onSelectRoot;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          l10n.sectionBrowseCategories,
+          style: BrandTypography.titleMedium.copyWith(
+            color: dark ? BrandColors.goldLight : BrandColors.charcoal,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const SizedBox(width: 56, child: GoldDivider()),
+        const SizedBox(height: 6),
+        _MenuRow(
+          label: l10n.labelAll,
+          selected: selected == null,
+          onTap: () => onSelectRoot(null),
+        ),
+        for (final Category root in roots)
+          _MenuRow(
+            label: root.nameFor(language),
+            selected: selected?.id == root.id,
+            onTap: () => onSelectRoot(root.id),
+          ),
+        for (final Category child in subcategories)
+          _MenuRow(
+            label: child.nameFor(language),
+            selected: selectedChild?.id == child.id,
+            indent: true,
+            onTap: () => context.push(Routes.category(child.slug)),
+          ),
+      ],
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.indent = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool indent;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(indent ? 18 : 0, 9, 0, 9),
+        child: Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: BrandTypography.bodyMedium.copyWith(
+            color: selected
+                ? BrandColors.gold
+                : (dark ? BrandColors.ivory : BrandColors.charcoal),
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
     );
   }
 }

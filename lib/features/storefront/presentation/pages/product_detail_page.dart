@@ -30,6 +30,7 @@ import '../../../contacts/presentation/providers/contact_settings_providers.dart
 import '../../../../core/utils/launcher.dart';
 import '../widgets/call_button.dart';
 import '../widgets/favourite_button.dart';
+import '../widgets/product_video_player.dart';
 
 /// Full product page. Everything is streamed, so an admin price change or a
 /// newly uploaded photo appears here immediately.
@@ -252,12 +253,12 @@ class _Body extends ConsumerWidget {
   }
 }
 
-/// Every photo of the piece, stacked down the page.
+/// Every photo and clip of the piece, stacked down the page.
 ///
 /// The old [PageView] hid all but one photo behind a swipe and then repeated
 /// them as a horizontal thumbnail strip. A Jiji-style listing shows the whole
-/// set in one vertical scroll instead — nothing to swipe sideways, and the
-/// video badge stays exactly where it was.
+/// set in one vertical scroll instead — nothing to swipe sideways. A video is a
+/// real player here, not a poster: the owner's uploaded clip plays in place.
 class _Gallery extends ConsumerWidget {
   const _Gallery({required this.product});
 
@@ -302,59 +303,45 @@ class _Gallery extends ConsumerWidget {
         for (int i = 0; i < media.length; i++)
           Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
-            child: AspectRatio(
-              aspectRatio: 4 / 3,
-              child: CachedNetworkImage(
-                // A video has no decodable still of its own; its poster frame
-                // is what the old gallery showed anyway, so the same source is
-                // used and the play badge marks it as a clip.
-                imageUrl: urls.productMedia(
-                  media[i].isVideo && media[i].hasThumbnail
-                      ? media[i].thumbnailPath!
-                      : media[i].storagePath,
-                ),
-                memCacheWidth: cacheWidth,
-                fit: BoxFit.cover,
-                placeholder: (_, __) =>
-                    const ShimmerBox(height: 320, radius: 0),
-                errorWidget: (_, __, ___) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: dark
-                        ? BrandColors.plumSurface
-                        : const Color(0xFFF3ECE1),
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.broken_image_outlined, size: 40),
-                  ),
-                ),
-                imageBuilder: (_, ImageProvider provider) => Semantics(
-                  label: l10n.a11yProductImage(title),
-                  image: true,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      Image(image: provider, fit: BoxFit.cover),
-                      if (media[i].isVideo)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.black.withValues(alpha: 0.5),
-                              border: Border.all(color: BrandColors.gold),
-                            ),
-                            child: const Icon(
-                              Icons.play_arrow_rounded,
-                              size: 30,
-                              color: BrandColors.ivory,
-                            ),
-                          ),
+            child: media[i].isVideo
+                ? ProductVideoPlayer(
+                    key: ValueKey<String>('video-${media[i].id}'),
+                    url: urls.productMedia(media[i].storagePath),
+                    posterUrl: media[i].hasThumbnail
+                        ? urls.productMedia(media[i].thumbnailPath!)
+                        : null,
+                    label: l10n.a11yVideoThumbnail(title),
+                  )
+                : AspectRatio(
+                    aspectRatio: 4 / 3,
+                    child: CachedNetworkImage(
+                      imageUrl: urls.productMedia(media[i].storagePath),
+                      memCacheWidth: cacheWidth,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) =>
+                          const ShimmerBox(height: 320, radius: 0),
+                      errorWidget: (_, __, ___) => DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? BrandColors.plumSurface
+                              : const Color(0xFFF3ECE1),
                         ),
-                    ],
+                        child: const Center(
+                          child: Icon(Icons.broken_image_outlined, size: 40),
+                        ),
+                      ),
+                      imageBuilder: (_, ImageProvider provider) => Semantics(
+                        label: l10n.a11yProductImage(title),
+                        image: true,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            Image(image: provider, fit: BoxFit.cover),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
       ],
     );
@@ -514,12 +501,6 @@ class _ContactActions extends ConsumerWidget {
                 .toList(growable: false),
           ),
         ],
-        const SizedBox(height: 8),
-        if (product.videos.isNotEmpty)
-          Text(
-            l10n.a11yVideoThumbnail(title),
-            style: BrandTypography.bodySmall,
-          ),
       ],
     );
   }
